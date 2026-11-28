@@ -1,0 +1,46 @@
+body{
+	max-width: 920px;
+	margin: 0 auto;
+	padding: 1rem;
+}
+
+header{
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	flex-wrap: wrap;
+}
+
+h1.center{
+	margin-left: 0;
+	text-align: center;
+}
+
+.controls{
+	display: flex;
+	align-items: center;
+	gap: .75rem;
+	flex-wrap: wrap;
+}
+
+select,button{
+	font: inherit;
+	max-width: 100%;
+}
+
+table{
+	width: 100%;
+	border-collapse: collapse;
+	margin-top: 1rem;
+}
+
+th,td{
+	padding: .65rem .5rem;
+	text-align: left;
+	border-bottom: 1px solid #8885;
+}
+
+.delay{color: #c70}
+#error{color: #c33;min-height: 1.5em}
+footer{margin-top: 2rem;font-size: .85em;opacity: .75}

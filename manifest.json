@@ -1,0 +1,20 @@
+{
+	"name": "Metronom Live-Fahrplan",
+	"short_name": "Metronom",
+	"description": "Live-Abfahrten für Metronom-Haltestellen.",
+	"id": "/p/metronom/",
+	"start_url": "/p/metronom/?type=app",
+	"scope": "/p/metronom/",
+	"display": "standalone",
+	"orientation": "portrait-primary",
+	"theme_color": "#103",
+	"background_color": "#10131a",
+	"icons": [
+		{
+			"src": "/p/metronom/icon.svg",
+			"sizes": "any",
+			"type": "image/svg+xml",
+			"purpose": "any maskable"
+		}
+	]
+}
