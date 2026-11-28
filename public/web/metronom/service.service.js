@@ -73,7 +73,7 @@ svr.eventGenerator=async function*(clientId){
 	yield ['init-id',client.id];
 	if(svr.stations.length){
 		yield ['set-stations',JSON.stringify(svr.stations)];
-		yield ['set-station',client.stationId];
+		yield ['set-station',JSON.stringify(client.stationId)];
 		try{
 			client.data=await svr.getDepartures(client.stationId);
 			yield ['set-departures',JSON.stringify(client.data)];

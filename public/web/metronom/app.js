@@ -68,8 +68,14 @@ function initialiseStream(actions){
 		actions.modify({stations});
 	});
 	stream.addEventListener('set-station',event=>{
-		clientLog('SSE set-station',event.data);
-		actions.modify({station_id:event.data});
+		let station_id;
+		try{
+			station_id=JSON.parse(event.data);
+		}catch{
+			station_id=event.data;
+		}
+		clientLog('SSE set-station',station_id);
+		actions.modify({station_id});
 	});
 	stream.addEventListener('set-departures',event=>{
 		const departures=JSON.parse(event.data);
@@ -119,6 +125,14 @@ init(()=>{
 		const stream=initialiseStream(actions);
 		return ()=>stream.close();
 	},[true]);
+	hook_effect((station_id,stations)=>{
+		if(!stations.length) return;
+		const select=document.getElementById('station');
+		if(!select) return;
+		select.value=station_id;
+		clientLog('select synchronized',station_id,select.value,'options',select.options.length,
+			Boolean(Array.from(select.options).find(option=>option.value===station_id)));
+	},[state.station_id,state.stations,state.departures]);
 
 	return[
 		node_dom('header',null,[
@@ -134,11 +148,13 @@ init(()=>{
 				value:state.station_id,
 			disabled:!state.connected||!state.client_id,
 				onchange:async event=>{
+					const station_id=event.target.value;
+					const station_id_old=state.station_id;
+					actions.modify({error:null,station_id});
 					try{
-						actions.modify({error:null});
-						await makeRequest(state.client_id,'set_station',{station_id:event.target.value});
+						await makeRequest(state.client_id,'set_station',{station_id});
 					}catch(error){
-						actions.modify({error:error.message});
+						actions.modify({error:error.message,station_id:station_id_old});
 					}
 				},
 			},[
@@ -163,7 +179,14 @@ init(()=>{
 			]),
 			node_dom('tbody',null,[
 				state.departures.abfahrt?.length
-				?node_map(DepartureRow,state.departures.abfahrt.map((item,index)=>({...item,id:item.zug+'-'+index})))
+				?node_map(DepartureRow,state.departures.abfahrt.map((item,index)=>({
+					id:(item.zug||'zug')+'-'+index,
+					zeit:item.zeit||'',
+					linie:item.linie||'',
+					zug:item.zug||'',
+					ziel:item.ziel||'',
+					prognose:item.prognose||'',
+				})))
 				:node_dom('tr',null,[node_dom('td[colspan=4][innerText=Keine Abfahrten gefunden.]')]),
 			]),
 		]),
