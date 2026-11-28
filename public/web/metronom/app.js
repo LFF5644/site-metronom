@@ -116,7 +116,7 @@ function initialiseStream(actions){
 	stream.addEventListener('set-error',event=>{
 		const error=JSON.parse(event.data);
 		console.error('[metronom client] SSE set-error',error);
-		actions.modify({error});
+		actions.modify({error,loading:false});
 	});
 	return stream;
 }

@@ -2,10 +2,12 @@ const svr=this;
 const {MetronomApi}=require('./metronom.cjs');
 const metronom=new MetronomApi();
 const serviceLog=(...data)=>log(data.join(' '));
+const cacheLifetime=20e3;
 
 svr.clients=new Map();
 svr.stations=[];
 svr.cache=new Map();
+svr.requests=new Map();
 svr.running=true;
 
 function publish(client,event,data){
@@ -20,7 +22,7 @@ function publish(client,event,data){
 svr.newClient=()=>{
 	const client={
 		id:require('crypto').randomBytes(8).toString('hex'),
-		stationId:'AH',
+		stationId:null,
 		data:null,
 		events:[],
 		wake:null,
@@ -41,18 +43,34 @@ svr.removeClient=client=>{
 	}
 };
 
-svr.getDepartures=async stationId=>{
-	const station=await metronom.findStation(stationId);
-	const cached=svr.cache.get(station.id);
-	if(cached&&Date.now()-cached.updatedAt<15e3){
-		serviceLog('departure cache hit',station.name);
-		return cached.data;
+svr.sendDepartures=(stationId,data)=>{
+	for(const client of svr.clients.values()){
+		if(client.stationId!==stationId) continue;
+		client.data=data;
+		publish(client,'set-departures',data);
 	}
-	serviceLog('fetch departures',station.name,station.id);
-	const data=await metronom.getDepartures(station);
-	svr.cache.set(station.id,{data,updatedAt:Date.now()});
-	serviceLog('departures received',station.name,(data.abfahrt||[]).length);
-	return data;
+};
+
+svr.updateDepartures=stationId=>{
+	if(![...svr.clients.values()].some(client=>client.stationId===stationId)) return Promise.resolve();
+	if(svr.requests.has(stationId)) return svr.requests.get(stationId);
+	const request=(async()=>{
+		try{
+			const station=await metronom.findStation(stationId);
+			serviceLog('fetch departures',station.name,station.id);
+			const data=await metronom.getDepartures(station);
+			svr.cache.set(station.id,{data,updatedAt:Date.now()});
+			serviceLog('departures received',station.name,(data.abfahrt||[]).length);
+			svr.sendDepartures(station.id,data);
+		}catch(error){
+			for(const client of svr.clients.values()){
+				if(client.stationId===stationId) publish(client,'set-error',error.message);
+			}
+		}
+	})();
+	svr.requests.set(stationId,request);
+	request.finally(()=>svr.requests.delete(stationId));
+	return request;
 };
 
 svr.setStation=async(clientId,stationId)=>{
@@ -60,11 +78,16 @@ svr.setStation=async(clientId,stationId)=>{
 	if(!client) throw new Error('client not exist.');
 	const station=await metronom.findStation(stationId);
 	serviceLog('station requested',station.name,'by',client.id);
-	const data=await svr.getDepartures(station.id);
 	client.stationId=station.id;
-	client.data=data;
+	client.data=null;
 	publish(client,'set-station',station.id);
-	publish(client,'set-departures',data);
+	const cached=svr.cache.get(station.id);
+	if(cached){
+		serviceLog('departure cache hit',station.name,Date.now()-cached.updatedAt+'ms old');
+		client.data=cached.data;
+		publish(client,'set-departures',cached.data);
+	}
+	if(!cached||Date.now()-cached.updatedAt>=cacheLifetime) await svr.updateDepartures(station.id);
 };
 
 svr.eventGenerator=async function*(clientId){
@@ -73,13 +96,6 @@ svr.eventGenerator=async function*(clientId){
 	yield ['init-id',client.id];
 	if(svr.stations.length){
 		yield ['set-stations',JSON.stringify(svr.stations)];
-		yield ['set-station',JSON.stringify(client.stationId)];
-		try{
-			client.data=await svr.getDepartures(client.stationId);
-			yield ['set-departures',JSON.stringify(client.data)];
-		}catch(error){
-			yield ['set-error',JSON.stringify(error.message)];
-		}
 	}else{
 		yield ['set-error',JSON.stringify(svr.startError||'Haltestellen konnten nicht geladen werden.')];
 	}
@@ -96,34 +112,21 @@ svr.eventGenerator=async function*(clientId){
 };
 
 svr.refresh=async()=>{
-	const stationIds=[...new Set([...svr.clients.values()].map(client=>client.stationId))];
-	await Promise.all(stationIds.map(async stationId=>{
-		try{
-			const data=await metronom.getDepartures(stationId);
-			svr.cache.set(stationId,{data,updatedAt:Date.now()});
-			for(const client of svr.clients.values()){
-				if(client.stationId===stationId){
-					client.data=data;
-					publish(client,'set-departures',data);
-				}
-			}
-		}catch(error){
-			for(const client of svr.clients.values()){
-				if(client.stationId===stationId) publish(client,'set-error',error.message);
-			}
-		}
-	}));
+	const stationIds=[...new Set([...svr.clients.values()].map(client=>client.stationId).filter(Boolean))];
+	await Promise.all(stationIds.filter(stationId=>{
+		const cached=svr.cache.get(stationId);
+		return !cached||Date.now()-cached.updatedAt>=cacheLifetime;
+	}).map(stationId=>svr.updateDepartures(stationId)));
 };
 
 try{
 	svr.stations=await metronom.getStations();
-	await svr.getDepartures('AH');
 }catch(error){
 	svr.startError=error.message;
 		serviceLog('initial data load failed:',error.message);
 }
 
-const refreshInterval=setInterval(()=>svr.refresh(),180e3);
+const refreshInterval=setInterval(()=>svr.refresh(),cacheLifetime);
 
 return async()=>{
 	svr.running=false;
