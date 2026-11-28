@@ -14,11 +14,13 @@ const model={
 		client_id:null,
 		connected:false,
 		departures:null,
+		departuresByStation:{},
 		error:null,
+		loading:false,
 		station_id:'AH',
 		stations:[],
 	}),
-	modify:(state,changes)=>({...state,...changes}),
+	modify:(state,changes)=>({...state,...(typeof changes==='function'?changes(state):changes)}),
 };
 
 async function makeRequest(client_id,action,data={}){
@@ -80,7 +82,12 @@ function initialiseStream(actions){
 	stream.addEventListener('set-departures',event=>{
 		const departures=JSON.parse(event.data);
 		clientLog('SSE set-departures',departures.name,departures.abfahrt?.length||0);
-		actions.modify({departures,error:null});
+		actions.modify(state=>{
+			const station=state.stations.find(item=>item.name===departures.name);
+			if(!station) return {departures,error:null,loading:false};
+			const departuresByStation={...state.departuresByStation,[station.id]:departures};
+			return {departuresByStation,departures,error:null,loading:false};
+		});
 	});
 	stream.addEventListener('set-error',event=>{
 		const error=JSON.parse(event.data);
@@ -150,11 +157,16 @@ init(()=>{
 				onchange:async event=>{
 					const station_id=event.target.value;
 					const station_id_old=state.station_id;
-					actions.modify({error:null,station_id});
+			actions.modify(state=>({
+				error:null,
+				station_id,
+				departures:state.departuresByStation[station_id]||state.departures,
+				loading:true,
+			}));
 					try{
 						await makeRequest(state.client_id,'set_station',{station_id});
 					}catch(error){
-						actions.modify({error:error.message,station_id:station_id_old});
+			actions.modify(state=>({error:error.message,station_id:station_id_old,loading:false}));
 					}
 				},
 			},[
@@ -163,12 +175,13 @@ init(()=>{
 			state.departures&&node_dom('span',{
 				innerText:'Stand: '+(state.departures.stand||'–'),
 			}),
+			state.loading&&node_dom('span[innerText=Aktualisiere Abfahrten …]'),
 		]),
 		node_dom('p[id=error]',{
 			innerText:state.error||'',
 		}),
 		!state.departures&&node_dom('p[innerText=Fahrplandaten werden geladen …]'),
-		state.departures&&node_dom('table',null,[
+		state.departures&&!state.loading&&node_dom('table',null,[
 			node_dom('thead',null,[
 				node_dom('tr',null,[
 					node_dom('th[innerText=Abfahrt]'),
