@@ -1,5 +1,5 @@
 const svr=this;
-const {MetronomApi}=require('./metronom.cjs');
+const {MetronomApi}=require('metronom-api');
 const metronom=new MetronomApi();
 const serviceLog=(...data)=>log(data.join(' '));
 const cacheLifetime=20e3;
