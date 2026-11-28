@@ -1,0 +1,30 @@
+<?
+	const server=service_require('web/metronom/service');
+	response.setHeader('Cache-Control','no-cache, no-store');
+	response.setHeader('Connection','keep-alive');
+	response.setHeader('Content-Type','text/event-stream');
+	response.setHeader('X-Accel-Buffering','no');
+	response.flushHeaders();
+
+	const client=server.newClient();
+	log('EventStream opened: '+client.id);
+	let closed=false;
+	let id=0;
+	const interval_keepAlive=setInterval(()=>{
+		output.write(': keep-alive '+(id+=1)+'\n\n');
+	},15e3);
+
+	response.on('close',()=>{
+		closed=true;
+		clearInterval(interval_keepAlive);
+		server.removeClient(client);
+		log('EventStream closed: '+client.id);
+	});
+
+	const stream=server.eventGenerator(client.id);
+	for await(const event of stream){
+		if(closed) break;
+		output.write('event: '+event[0]+'\ndata: '+event[1]+'\nid: '+(id+=1)+'\n\n');
+	}
+	clearInterval(interval_keepAlive);
+?>

@@ -1,0 +1,44 @@
+{
+	"compress": false,
+	"services": [
+		"web/metronom/service"
+	],
+	"type_dynamics": [
+		"api",
+		"events",
+		"html",
+		"js",
+		"json",
+		"txt"
+	],
+	"type_mimes": {
+		"api": "text/plain; charset=utf-8"
+	},
+	"type_raws": [
+		"aac",
+		"aiff",
+		"apk",
+		"bpg",
+		"events",
+		"flac",
+		"gif",
+		"gz",
+		"ico",
+		"jpg",
+		"jpeg",
+		"m4a",
+		"mid",
+		"mp3",
+		"mp4",
+		"ogg",
+		"pdf",
+		"png",
+		"wav",
+		"webm",
+		"webp",
+		"woff",
+		"woff2",
+		"xz",
+		"zip"
+	]
+}

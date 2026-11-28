@@ -1,0 +1,172 @@
+const {
+	hook_effect,
+		hook_dom,
+	hook_model,
+	init,
+	node_dom,
+	node_map,
+}=window.lui;
+
+const clientLog=(...data)=>console.log('[metronom client]',...data);
+
+const model={
+	init:()=>({
+		client_id:null,
+		connected:false,
+		departures:null,
+		error:null,
+		station_id:'AH',
+		stations:[],
+	}),
+	modify:(state,changes)=>({...state,...changes}),
+};
+
+async function makeRequest(client_id,action,data={}){
+	clientLog('POST start',action,{client_id,data});
+	try{
+		const response=await fetch('/web/metronom/post.api',{
+			method:'post',
+			headers:{'Content-Type':'application/json'},
+			body:JSON.stringify({
+				...data,
+				action,
+				client_id,
+			}),
+		});
+		const message=(await response.text()).trim();
+		clientLog('POST response',action,response.status,message);
+		if(!response.ok||message!=='OK') throw new Error(message||'Anfrage fehlgeschlagen.');
+	}catch(error){
+		console.error('[metronom client] POST failed',action,error);
+		throw error;
+	}
+}
+
+function initialiseStream(actions){
+	const url='/web/metronom/get.events';
+	clientLog('EventSource opening',url);
+	const stream=new EventSource(url);
+	stream.onopen=()=>{
+		clientLog('EventSource open',url);
+		actions.modify({connected:true});
+	};
+	stream.onerror=event=>{
+		console.error('[metronom client] EventSource error',{
+			url,
+			readyState:stream.readyState,
+			event,
+		});
+		actions.modify({connected:false});
+	};
+	stream.addEventListener('init-id',event=>{
+		clientLog('SSE init-id',event.data);
+		actions.modify({client_id:event.data});
+	});
+	stream.addEventListener('set-stations',event=>{
+		const stations=JSON.parse(event.data);
+		clientLog('SSE set-stations',stations.length);
+		actions.modify({stations});
+	});
+	stream.addEventListener('set-station',event=>{
+		clientLog('SSE set-station',event.data);
+		actions.modify({station_id:event.data});
+	});
+	stream.addEventListener('set-departures',event=>{
+		const departures=JSON.parse(event.data);
+		clientLog('SSE set-departures',departures.name,departures.abfahrt?.length||0);
+		actions.modify({departures,error:null});
+	});
+	stream.addEventListener('set-error',event=>{
+		const error=JSON.parse(event.data);
+		console.error('[metronom client] SSE set-error',error);
+		actions.modify({error});
+	});
+	return stream;
+}
+
+function DepartureRow({I}){
+	const delayed=I.prognose&&I.prognose!=='pünktlich';
+	hook_dom('tr');
+	return[
+		node_dom('td',{
+			innerText:I.zeit||'–',
+		}),
+		node_dom('td',{
+			innerText:[I.linie,I.zug].filter(Boolean).join(' '),
+		}),
+		node_dom('td',{
+			innerText:I.ziel||'–',
+		}),
+		node_dom('td',{
+			innerText:I.prognose||'–',
+			className:delayed?'delay':'',
+		}),
+	];
+}
+
+function StationOption({I,station_id}){
+	hook_dom('option',{
+		value:I.id,
+		selected:I.id===station_id,
+		innerText:I.name,
+	});
+	return null;
+}
+
+init(()=>{
+	const [state,actions]=hook_model(model);
+	hook_effect(()=>{
+		const stream=initialiseStream(actions);
+		return ()=>stream.close();
+	},[true]);
+
+	return[
+		node_dom('header',null,[
+			node_dom('h1[innerText=metronom Live-Fahrplan]'),
+		node_dom('span[id=connection]',{
+				D:{online:String(state.connected)},
+				innerText:state.connected?'Live-Verbindung aktiv':'Verbinde …',
+			}),
+		]),
+		node_dom('section[className=controls]',null,[
+			node_dom('label[for=station][innerText=Haltestelle]'),
+			node_dom('select[id=station]',{
+				value:state.station_id,
+			disabled:!state.connected||!state.client_id,
+				onchange:async event=>{
+					try{
+						actions.modify({error:null});
+						await makeRequest(state.client_id,'set_station',{station_id:event.target.value});
+					}catch(error){
+						actions.modify({error:error.message});
+					}
+				},
+			},[
+				node_map(StationOption,state.stations,{station_id:state.station_id}),
+			]),
+			state.departures&&node_dom('span',{
+				innerText:'Stand: '+(state.departures.stand||'–'),
+			}),
+		]),
+		node_dom('p[id=error]',{
+			innerText:state.error||'',
+		}),
+		!state.departures&&node_dom('p[innerText=Fahrplandaten werden geladen …]'),
+		state.departures&&node_dom('table',null,[
+			node_dom('thead',null,[
+				node_dom('tr',null,[
+					node_dom('th[innerText=Abfahrt]'),
+					node_dom('th[innerText=Zug]'),
+					node_dom('th[innerText=Ziel]'),
+					node_dom('th[innerText=Status]'),
+				]),
+			]),
+			node_dom('tbody',null,[
+				state.departures.abfahrt?.length
+				?node_map(DepartureRow,state.departures.abfahrt.map((item,index)=>({...item,id:item.zug+'-'+index})))
+				:node_dom('tr',null,[node_dom('td[colspan=4][innerText=Keine Abfahrten gefunden.]')]),
+			]),
+		]),
+		node_dom('footer[innerText=Live-Daten von der metronom-Webseite.]'),
+	];
+});

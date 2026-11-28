@@ -1,0 +1,25 @@
+<?
+	const server=service_require('web/metronom/service');
+	const {action,client_id}=input;
+	const client=server.clients.get(client_id);
+	log('POST action: '+action+' client: '+client_id);
+
+	function end(code,message){
+		response.statusCode=code;
+		output.write(message);
+	}
+
+	if(!client) return end(400,'client not exist.');
+	if(action==='set_station'){
+		if(typeof input.station_id!=='string') return end(400,'station_id required.');
+		try{
+			await server.setStation(client_id,input.station_id);
+			log('POST station changed: '+input.station_id);
+			return end(200,'OK');
+		}catch(error){
+			log('POST failed: '+error.message);
+			return end(400,error.message);
+		}
+	}
+	return end(400,'request action not exist.');
+?>

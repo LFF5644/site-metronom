@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="color-scheme" content="light dark">
+	<title>metronom Live-Fahrplan</title>
+	<style>
+		:root{font-family:system-ui,sans-serif;color-scheme:light dark;line-height:1.5}
+		body{max-width:850px;margin:2rem auto;padding:0 1rem}
+		header,.controls,.status{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+		header{justify-content:space-between;border-bottom:1px solid #8885;margin-bottom:1rem}
+		select,button{font:inherit;padding:.45rem .65rem}
+		#connection{font-size:.9rem}
+		#connection[data-online="true"]{color:#16813b}
+		#connection[data-online="false"]{color:#c33}
+		table{width:100%;border-collapse:collapse;margin-top:1rem}
+		th,td{text-align:left;padding:.65rem .5rem;border-bottom:1px solid #8885}
+		.delay{color:#c70}
+		#error{color:#c33;min-height:1.5em}
+		footer{margin-top:2rem;font-size:.85rem;opacity:.75}
+	</style>
+	<script defer src="https://cdn.jsdelivr.net/gh/L3P3/lui@2.3/lui.dev.js"></script>
+	<script defer src="/web/metronom/app.js"></script>
+</head>
+<body></body>
+</html>
