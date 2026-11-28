@@ -1,5 +1,5 @@
 <?
-	const server=service_require('web/metronom/service');
+	const server=service_require('p/metronom/service');
 	const {action,client_id}=input;
 	const client=server.clients.get(client_id);
 	log('POST action: '+action+' client: '+client_id);

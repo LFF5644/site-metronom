@@ -1,6 +1,6 @@
 const {
 	hook_effect,
-		hook_dom,
+	hook_dom,
 	hook_model,
 	init,
 	node_dom,
@@ -36,7 +36,7 @@ const model={
 async function makeRequest(client_id,action,data={}){
 	clientLog('POST start',action,{client_id,data});
 	try{
-		const response=await fetch('/web/metronom/post.api',{
+		const response=await fetch('/p/metronom/post.api',{
 			method:'post',
 			headers:{'Content-Type':'application/json'},
 			body:JSON.stringify({
@@ -55,7 +55,7 @@ async function makeRequest(client_id,action,data={}){
 }
 
 function initialiseStream(actions){
-	const url='/web/metronom/get.events';
+	const url='/p/metronom/stream.api';
 	let client_id=null;
 	clientLog('EventSource opening',url);
 	const stream=new EventSource(url);

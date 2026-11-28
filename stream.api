@@ -1,10 +1,10 @@
 <?
-	const server=service_require('web/metronom/service');
+	const server=service_require('p/metronom/service');
 	response.setHeader('Cache-Control','no-cache, no-store');
 	response.setHeader('Connection','keep-alive');
 	response.setHeader('Content-Type','text/event-stream');
 	response.setHeader('X-Accel-Buffering','no');
-	response.flushHeaders();
+	//response.flushHeaders();
 
 	const client=server.newClient();
 	log('EventStream opened: '+client.id);
