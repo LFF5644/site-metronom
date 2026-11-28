@@ -8,6 +8,15 @@ const {
 }=window.lui;
 
 const clientLog=(...data)=>console.log('[metronom client]',...data);
+const stationStorageKey='metronom.station';
+
+function readSavedStation(){
+	try{return localStorage.getItem(stationStorageKey)}catch{return null}
+}
+
+function saveStation(station_id){
+	try{localStorage.setItem(stationStorageKey,station_id)}catch{}
+}
 
 const model={
 	init:()=>({
@@ -16,8 +25,9 @@ const model={
 		departures:null,
 		departuresByStation:{},
 		error:null,
+		initialStationRequested:false,
 		loading:false,
-		station_id:'AH',
+		station_id:readSavedStation()||'AH',
 		stations:[],
 	}),
 	modify:(state,changes)=>({...state,...(typeof changes==='function'?changes(state):changes)}),
@@ -46,6 +56,7 @@ async function makeRequest(client_id,action,data={}){
 
 function initialiseStream(actions){
 	const url='/web/metronom/get.events';
+	let client_id=null;
 	clientLog('EventSource opening',url);
 	const stream=new EventSource(url);
 	stream.onopen=()=>{
@@ -61,13 +72,26 @@ function initialiseStream(actions){
 		actions.modify({connected:false});
 	};
 	stream.addEventListener('init-id',event=>{
-		clientLog('SSE init-id',event.data);
-		actions.modify({client_id:event.data});
+		client_id=event.data;
+		clientLog('SSE init-id',client_id);
+		actions.modify({client_id});
 	});
 	stream.addEventListener('set-stations',event=>{
 		const stations=JSON.parse(event.data);
 		clientLog('SSE set-stations',stations.length);
-		actions.modify({stations});
+		const saved=readSavedStation();
+		const station_id=stations.some(item=>item.id===saved)
+			?saved
+			:stations.some(item=>item.id==='AH')?'AH':stations[0]?.id;
+		const shouldRequest=Boolean(client_id&&station_id);
+		if(shouldRequest){
+			saveStation(station_id);
+			clientLog('request saved station',station_id,'for',client_id);
+		}
+		actions.modify({stations,station_id,initialStationRequested:shouldRequest,loading:shouldRequest});
+		if(shouldRequest) makeRequest(client_id,'set_station',{station_id}).catch(error=>
+			actions.modify({error:error.message,loading:false})
+		);
 	});
 	stream.addEventListener('set-station',event=>{
 		let station_id;
@@ -153,10 +177,11 @@ init(()=>{
 			node_dom('label[for=station][innerText=Haltestelle]'),
 			node_dom('select[id=station]',{
 				value:state.station_id,
-			disabled:!state.connected||!state.client_id,
+				disabled:!state.connected||!state.client_id||!state.initialStationRequested,
 				onchange:async event=>{
 					const station_id=event.target.value;
 					const station_id_old=state.station_id;
+					saveStation(station_id);
 			actions.modify(state=>({
 				error:null,
 				station_id,
