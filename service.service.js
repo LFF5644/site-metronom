@@ -1,8 +1,10 @@
 const svr=this;
 const {MetronomApi}=require('metronom-api');
-const metronom=new MetronomApi();
+svr.metronom=new MetronomApi();
 const serviceLog=(...data)=>log(data.join(' '));
+
 const cacheLifetime=20e3;
+const metronomSessionLifetime=60e3*40; // init new Session all 20 min, bugfix xD
 
 svr.clients=new Map();
 svr.stations=[];
@@ -56,9 +58,9 @@ svr.updateDepartures=stationId=>{
 	if(svr.requests.has(stationId)) return svr.requests.get(stationId);
 	const request=(async()=>{
 		try{
-			const station=await metronom.findStation(stationId);
+			const station=await svr.metronom.findStation(stationId);
 			serviceLog('fetch departures',station.name,station.id);
-			const data=await metronom.getDepartures(station);
+			const data=await svr.metronom.getDepartures(station);
 			svr.cache.set(station.id,{data,updatedAt:Date.now()});
 			serviceLog('departures received',station.name,(data.abfahrt||[]).length);
 			svr.sendDepartures(station.id,data);
@@ -76,7 +78,7 @@ svr.updateDepartures=stationId=>{
 svr.setStation=async(clientId,stationId)=>{
 	const client=svr.clients.get(clientId);
 	if(!client) throw new Error('client not exist.');
-	const station=await metronom.findStation(stationId);
+	const station=await svr.metronom.findStation(stationId);
 	serviceLog('station requested',station.name,'by',client.id);
 	client.stationId=station.id;
 	client.data=null;
@@ -120,16 +122,22 @@ svr.refresh=async()=>{
 };
 
 try{
-	svr.stations=await metronom.getStations();
+	svr.stations=await svr.metronom.getStations();
 }catch(error){
 	svr.startError=error.message;
 		serviceLog('initial data load failed:',error.message);
 }
 
 const refreshInterval=setInterval(()=>svr.refresh(),cacheLifetime);
+const sessionInterval=setInterval(()=>{
+	log('restart metronom-api!');
+	delete svr.metronom;
+	svr.metronom=new MetronomApi();
+},metronomSessionLifetime);
 
 return async()=>{
 	svr.running=false;
 	clearInterval(refreshInterval);
+	clearInterval(sessionInterval);
 	for(const client of svr.clients.values()) svr.removeClient(client);
 };
